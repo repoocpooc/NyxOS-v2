@@ -1,3 +1,5 @@
 models/
 logs/
 *.gguf
+__pycache__/
+*.pyc
