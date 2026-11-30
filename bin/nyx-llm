@@ -1,0 +1,6 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# nyx-llm: local model server on the GPU (OpenCL). Phone-only: 127.0.0.1.
+# Override model:  NYX_MODEL=/path/model.gguf nyx-llm
+M="${NYX_MODEL:-$HOME/nyx_gpu/models/Qwen3-1.7B-Q4_0.gguf}"
+"$HOME/nyx_gpu/bin/gpu" llama-server -m "$M" -dev GPUOpenCL -ngl 99 \
+  --host 127.0.0.1 --port 8080 -c 8192 --jinja

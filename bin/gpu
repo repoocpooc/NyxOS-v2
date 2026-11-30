@@ -1,0 +1,5 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# Run ONE command with the Qualcomm GPU drivers visible. Scoped to that command only.
+# Usage: gpu <command> [args...]     e.g.  gpu llama-cli --list-devices
+export LD_LIBRARY_PATH="$PREFIX/opt/vendor/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+exec "$@"

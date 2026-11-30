@@ -1,0 +1,12 @@
+#version 450
+layout(local_size_x = 64) in;
+
+layout(std430, binding = 0) readonly buffer InBuf { uint data_in[]; };
+layout(std430, binding = 1) writeonly buffer OutBuf { uint data_out[]; };
+
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    if (idx >= data_in.length()) return;
+    uint v = data_in[idx];
+    data_out[idx] = bitCount(v ^ 0xA5A5A5A5u) * 1000u + (v & 0xFFu);
+}

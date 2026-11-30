@@ -1,0 +1,17 @@
+#version 450
+layout(local_size_x = 64) in;
+layout(std430, binding = 0) readonly buffer InBuf { uint data_in[]; };
+layout(std430, binding = 1) writeonly buffer OutBuf { uint data_out[]; };
+layout(push_constant) uniform PC { uint rounds; } pc;
+
+void main() {
+    uint idx = gl_GlobalInvocationID.x + gl_GlobalInvocationID.y * (gl_NumWorkGroups.x * 64u);
+    if (idx >= data_in.length()) return;
+    uint v = data_in[idx];
+    uint acc = 0u;
+    for (uint r = 0u; r < pc.rounds; r++) {
+        acc += bitCount(v ^ 0xA5A5A5A5u) * 1000u + (v & 0xFFu);
+        v = v * 1664525u + 1013904223u;
+    }
+    data_out[idx] = acc;
+}
