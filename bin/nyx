@@ -24,6 +24,7 @@ case "$1" in
       *)      die "usage: nyx llm start|stop|status|log [lines]" ;;
     esac ;;
   chat)   shift; python "$NYX/lib/nyx_chat.py" "$@" ;;
+  notify) shift; python "$NYX/lib/nyx_notify.py" "$@" ;;
   ask)    shift; [ $# -gt 0 ] || die "usage: nyx ask [--think] \"prompt\""; $PY "$@" ;;
   test)   shift; python "$NYX/lib/test_nyx_llm.py" "$@" ;;
   gpu)    shift; "$NYX/bin/gpu" "$@" ;;

@@ -12,6 +12,9 @@
 .Cm chat
 .Op Fl -system Ar text
 .Nm
+.Cm notify
+.Op Cm off
+.Nm
 .Cm ask
 .Op Fl -think
 .Ar prompt
@@ -66,6 +69,20 @@ turn reasoning mode on or off
 quit; Ctrl-D also works
 .El
 Ctrl-C stops an answer; that question is not kept.
+.It Cm notify Op Cm off
+Put Nyx in the notification drop-down.
+Tap
+.Sy Reply ,
+type a question, and the answer fills in the same notification as it is
+written.
+The last three exchanges are remembered;
+.Sy Clear
+forgets them.
+.Cm off
+removes the notification.
+Needs the Termux:API app and package, and a running model server.
+What you type is only ever passed to the model as text; it is never run as a
+command.
 .It Cm ask Oo Fl -think Oc Ar prompt
 Stream an answer from the local model.
 .Fl -think
@@ -114,6 +131,11 @@ shared model client
 .It Pa lib/nyx_chat.py
 the chat loop behind
 .Cm nyx chat
+.It Pa lib/nyx_notify.py
+the drop-down chat behind
+.Cm nyx notify
+.It Pa logs/notify.log
+one line per answer: sizes and time, not the text
 .It Pa models/SOURCES.md
 where each model came from, with its SHA256
 .It Pa logs/server.log
@@ -129,6 +151,7 @@ Start the model, ask a question, stop it:
 nyx llm start
 nyx ask "Summarize this log line: ..."
 nyx chat
+nyx notify
 nyx llm stop
 .Ed
 .Sh SEE ALSO
