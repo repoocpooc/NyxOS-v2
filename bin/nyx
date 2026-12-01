@@ -25,6 +25,7 @@ case "$1" in
     esac ;;
   chat)   shift; python "$NYX/lib/nyx_chat.py" "$@" ;;
   notify) shift; python "$NYX/lib/nyx_notify.py" "$@" ;;
+  hw)     shift; python "$NYX/lib/nyx_hw.py" "$@" ;;
   ask)    shift; [ $# -gt 0 ] || die "usage: nyx ask [--think] \"prompt\""; $PY "$@" ;;
   test)   shift; python "$NYX/lib/test_nyx_llm.py" "$@" ;;
   gpu)    shift; "$NYX/bin/gpu" "$@" ;;
