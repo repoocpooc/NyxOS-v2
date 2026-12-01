@@ -94,7 +94,9 @@ def local_thermal():
             pass
     if not temps:
         raise PermissionError("no readable thermal zones")
-    return f"{len(temps)} zones readable, hottest {max(temps):.0f}°C"
+    real = [t for t in temps if -30 <= t <= 100]     # some zones report limits or other units
+    hot = f"hottest {max(real):.0f}°C" if real else "no plausible temperatures"
+    return f"{len(temps)} zones readable, {hot}"
 
 
 def local_load():
@@ -151,7 +153,7 @@ PROBES = [
     ("audio",           ["termux-audio-info"], 8, s_audio),
     ("volume",          ["termux-volume"], 8, s_count("audio streams")),
     ("cameras",         ["termux-camera-info"], 8, s_count("cameras")),
-    ("speech engines",  ["termux-tts-engines"], 8, s_count("TTS engines")),
+    ("speech engines",  ["termux-tts-engines"], 25, s_count("TTS engines")),
     ("usb",             ["termux-usb", "-l"], 8, s_count("USB devices")),
     ("infrared",        ["termux-infrared-frequencies"], 8, s_ir),
 ]
@@ -170,7 +172,12 @@ def run_probe(name, how, limit, summarize):
                                stdin=subprocess.DEVNULL)
             data = parse(p.stdout)
             if isinstance(data, dict) and "error" in data:
-                res["status"], res["summary"] = "denied", str(data["error"])[:80]
+                err = str(data["error"])
+                if "android.permission." in err:
+                    err = "needs permission " + err.split("android.permission.")[1].split()[0].strip(".,")
+                res["status"], res["summary"] = "denied", err[:80]
+            elif data is None and p.returncode == 0 and not (p.stdout + p.stderr).strip():
+                res["status"], res["summary"] = "none", "nothing reported (not on this phone)"
             elif data is None:
                 msg = (p.stderr or p.stdout).strip().splitlines()
                 res["status"] = "error"
@@ -213,7 +220,7 @@ def probe(as_json=False):
         w = max(len(r["source"]) for r in results)
         for r in results:
             print(f"{r['source']:<{w}}  {r['status']:<7} {r['ms']:>6} ms  {r['summary']}")
-        ok = sum(r["status"] == "ok" for r in results)
+        ok = sum(r["status"] in ("ok", "none") for r in results)
         print(f"\n{ok}/{len(results)} sources answered. Saved to logs/hw_probe.json")
     return 0
 
