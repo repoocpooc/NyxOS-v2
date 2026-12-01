@@ -3,3 +3,4 @@ logs/
 *.gguf
 __pycache__/
 *.pyc
+archive/

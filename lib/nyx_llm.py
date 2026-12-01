@@ -8,6 +8,7 @@ directly. Dependency-free (Python standard library only).
     ask("Summarize this log: ...")                       -> str
     ask_json("Extract the IPs", schema={...})           -> dict / list
     for piece in stream("Tell me a story"): print(piece, end="")
+    for piece in chat_stream(messages): ...             # streaming, full message list
     status()                                             -> "READY" | "LOADING" | "DOWN"
     s = Session("You are the hive coordinator."); s.ask("hi"); s.ask("and?")
 
@@ -42,7 +43,7 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 BASE_URL = os.environ.get("NYX_LLM_URL", "http://127.0.0.1:8080").rstrip("/")
 API_KEY = os.environ.get("NYX_LLM_KEY", "")
@@ -204,14 +205,19 @@ def ask_json(prompt: str, schema: dict | None = None, *, system: str | None = No
         raise LLMError(f"model did not return valid JSON: {text[:300]}") from None
 
 
-def stream(prompt: str, *, system: str | None = None, think: bool = False,
-           max_tokens: int = 512, temperature: float = 0.7, seed: int | None = None,
-           timeout: float | None = None):
+def stream(prompt: str, *, system: str | None = None, **kw):
     """Yield answer text piece by piece as it is generated."""
     msgs = ([{"role": "system", "content": system}] if system else [])
     msgs.append({"role": "user", "content": prompt})
+    yield from chat_stream(msgs, **kw)
+
+
+def chat_stream(messages: list[dict], *, think: bool = False, max_tokens: int = 512,
+                temperature: float = 0.7, seed: int | None = None,
+                timeout: float | None = None):
+    """Like chat(), but yields the answer text piece by piece."""
     resp = _request("POST", "/v1/chat/completions",
-                    _payload(msgs, think, max_tokens, temperature, None, seed, True),
+                    _payload(messages, think, max_tokens, temperature, None, seed, True),
                     timeout=timeout, stream=True)
     with resp:
         for raw in resp:
@@ -255,6 +261,23 @@ class Session:
             raise
         self.history.append({"role": "assistant", "content": reply.text})
         return reply.text
+
+    def stream(self, prompt: str, **kw):
+        """Like ask(), but yields pieces. History is kept only if the answer completes."""
+        self.history.append({"role": "user", "content": prompt})
+        self._trim()
+        msgs = ([{"role": "system", "content": self.instructions}] if self.instructions else [])
+        parts, done = [], False
+        try:
+            for piece in chat_stream(msgs + self.history, **{**self.defaults, **kw}):
+                parts.append(piece)
+                yield piece
+            done = True
+        finally:
+            if done:
+                self.history.append({"role": "assistant", "content": "".join(parts).strip()})
+            else:
+                self.history.pop()                     # failed or stopped: forget the question
 
     def reset(self) -> None:
         self.history.clear()

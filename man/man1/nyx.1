@@ -1,0 +1,139 @@
+.Dd November 30, 2026
+.Dt NYX 1
+.Os
+.Sh NAME
+.Nm nyx
+.Nd one front door for NyxOS commands
+.Sh SYNOPSIS
+.Nm
+.Cm llm
+.Cm start | stop | status | log Op Ar lines
+.Nm
+.Cm chat
+.Op Fl -system Ar text
+.Nm
+.Cm ask
+.Op Fl -think
+.Ar prompt
+.Nm
+.Cm test
+.Op Fl -live
+.Nm
+.Cm gpu
+.Ar command ...
+.Nm
+.Cm probe
+.Nm
+.Cm cd
+.Nm
+.Cm help
+.Sh DESCRIPTION
+.Nm
+wraps every NyxOS command behind one name.
+Each subcommand calls a tool in
+.Pa ~/nyx_gpu ;
+nothing here changes global settings.
+.Bl -tag -width "llm status"
+.It Cm llm start
+Start the local model server
+.Pq llama-server on the GPU, 127.0.0.1:8080
+in the background and wait up to 60 seconds for READY.
+Does nothing if it is already running.
+.It Cm llm stop
+Stop the model server.
+.It Cm llm status
+Print READY, LOADING or DOWN.
+Exit status 0 only when READY.
+.It Cm llm log Op Ar lines
+Show the last
+.Ar lines
+of the server log (default 40).
+.It Cm chat Op Fl -system Ar text
+Start an ongoing conversation with the local model.
+Answers stream as they are written, and the model remembers earlier turns
+until the conversation gets long, when the oldest turns are dropped.
+.Fl -system
+replaces the default instructions.
+Inside the chat:
+.Bl -tag -width "/think" -compact
+.It /help
+list these commands
+.It /reset
+forget the conversation
+.It /think
+turn reasoning mode on or off
+.It /exit
+quit; Ctrl-D also works
+.El
+Ctrl-C stops an answer; that question is not kept.
+.It Cm ask Oo Fl -think Oc Ar prompt
+Stream an answer from the local model.
+.Fl -think
+turns on the model's reasoning mode (slower).
+.It Cm test Op Fl -live
+Run the
+.Pa nyx_llm.py
+tests against a mock server, or with
+.Fl -live
+against the running model server.
+.It Cm gpu Ar command ...
+Run
+.Ar command
+with the Qualcomm GPU drivers visible, for that command only.
+.It Cm probe
+Check that OpenCL can reach the Adreno GPU.
+.It Cm cd
+Print the project folder; use as
+.Ql cd $(nyx cd) .
+.It Cm help
+Show this page.
+.El
+.Sh ENVIRONMENT
+.Bl -tag -width "NYX_LLM_ALLOW_REMOTE"
+.It Ev NYX_HOME
+Project folder (default
+.Pa ~/nyx_gpu ) .
+.It Ev NYX_MODEL
+Model file used by
+.Cm llm start
+(default Qwen3-1.7B-Q4_0.gguf).
+.It Ev NYX_LLM_URL
+Model server address (default http://127.0.0.1:8080).
+.It Ev NYX_LLM_TIMEOUT
+Seconds per request (default 120).
+.It Ev NYX_LLM_ALLOW_REMOTE
+Set to 1 to allow a non-local server.
+Off by default.
+.El
+.Sh FILES
+.Bl -tag -width "logs/server.log" -compact
+.It Pa bin/
+commands
+.It Pa lib/nyx_llm.py
+shared model client
+.It Pa lib/nyx_chat.py
+the chat loop behind
+.Cm nyx chat
+.It Pa models/SOURCES.md
+where each model came from, with its SHA256
+.It Pa logs/server.log
+model server output
+.It Pa man/man1/nyx.1
+this page
+.El
+.Sh EXIT STATUS
+.Ex -std
+.Sh EXAMPLES
+Start the model, ask a question, stop it:
+.Bd -literal -offset indent
+nyx llm start
+nyx ask "Summarize this log line: ..."
+nyx chat
+nyx llm stop
+.Ed
+.Sh SEE ALSO
+.Pa bin/gpu ,
+.Pa lib/nyx_llm.py
+.Sh HISTORY
+Started November 30, 2026 for the NyxOS v2 rebuild.
+Every new command lands with its entry here, in the same commit.

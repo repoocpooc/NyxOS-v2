@@ -121,6 +121,18 @@ def run_mock():
         s2.ask(f"msg{i}")
     ok &= check("session trims old turns", len(s2.history) <= 4)
 
+    s3 = nyx_llm.Session("you are nyx")
+    ok &= check("session.stream yields pieces", "".join(s3.stream("one")) == "echo:one|n=2")
+    ok &= check("session.stream keeps history", s3.ask("two").endswith("n=4"))
+    STATE["fail_next"] = 5
+    try:
+        list(s3.stream("lost")); ok &= check("failed stream raises", False)
+    except nyx_llm.LLMUnavailable:
+        ok &= check("failed stream leaves history clean", len(s3.history) == 4)
+    STATE["fail_next"] = 0
+    g = s3.stream("stop early"); next(g); g.close()
+    ok &= check("stopped stream leaves history clean", len(s3.history) == 4)
+
     old = nyx_llm.BASE_URL
     nyx_llm.BASE_URL = "http://192.168.1.5:8080"
     try:

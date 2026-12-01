@@ -1,0 +1,34 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# nyx — one front door for NyxOS commands. Docs: nyx help  (man page nyx(1))
+NYX="${NYX_HOME:-$HOME/nyx_gpu}"
+PY="python $NYX/lib/nyx_llm.py"
+
+die() { echo "nyx: $*" >&2; exit 1; }
+
+case "$1" in
+  llm)
+    case "$2" in
+      start)
+        if $PY --status >/dev/null 2>&1; then echo "already running"; exit 0; fi
+        "$NYX/bin/nyx-llm" > "$NYX/logs/server.log" 2>&1 &
+        echo -n "starting"
+        for _ in $(seq 60); do
+          s=$($PY --status 2>/dev/null)
+          [ "$s" = READY ] && { echo " READY"; exit 0; }
+          echo -n "."; sleep 1
+        done
+        echo; die "not READY after 60s — see: nyx llm log" ;;
+      stop)   pkill llama-server && echo "stopped" || echo "not running" ;;
+      status) $PY --status ;;
+      log)    tail -n "${3:-40}" "$NYX/logs/server.log" ;;
+      *)      die "usage: nyx llm start|stop|status|log [lines]" ;;
+    esac ;;
+  chat)   shift; python "$NYX/lib/nyx_chat.py" "$@" ;;
+  ask)    shift; [ $# -gt 0 ] || die "usage: nyx ask [--think] \"prompt\""; $PY "$@" ;;
+  test)   shift; python "$NYX/lib/test_nyx_llm.py" "$@" ;;
+  gpu)    shift; "$NYX/bin/gpu" "$@" ;;
+  probe)  cd "$NYX/tests/gpu_smoke" && "$NYX/bin/gpu" ./cl_probe "$PREFIX/opt/vendor/lib/libOpenCL.so" ;;
+  cd)     echo "$NYX" ;;
+  help|-h|--help|"") man -M "$NYX/man" nyx 2>/dev/null || sed -n '2,3p' "$0" ;;
+  *)      die "unknown command '$1' — try: nyx help" ;;
+esac
