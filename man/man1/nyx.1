@@ -227,6 +227,13 @@ watches live.
 checks the whole chain: each event carries the sha256 of the one before it,
 so an edited, deleted or reordered event is reported with its file and line.
 Events record that something happened, never what you typed or said.
+Every model call is recorded by
+.Pa lib/nyx_llm.py :
+who asked, tokens, seconds and speed, or the error; so are
+.Cm llm start
+and
+.Cm llm stop .
+The prompt and the answer never are.
 .It Cm log emit Ar src kind message Op Ar key=value ...
 Write an event by hand, for testing.
 .It Cm cd

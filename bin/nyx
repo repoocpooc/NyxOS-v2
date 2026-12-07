@@ -12,13 +12,14 @@ case "$1" in
         if $PY --status >/dev/null 2>&1; then echo "already running"; exit 0; fi
         "$NYX/bin/nyx-llm" > "$NYX/logs/server.log" 2>&1 &
         echo -n "starting"
+        t0=$SECONDS
         for _ in $(seq 60); do
           s=$($PY --status 2>/dev/null)
-          [ "$s" = READY ] && { echo " READY"; exit 0; }
+          [ "$s" = READY ] && { echo " READY"; python "$NYX/lib/nyx_events.py" emit llm start "model up" model="$(basename "${NYX_MODEL:-Qwen3-1.7B-Q4_0.gguf}")" secs=$((SECONDS - t0)) >/dev/null 2>&1; exit 0; }
           echo -n "."; sleep 1
         done
-        echo; die "not READY after 60s — see: nyx llm log" ;;
-      stop)   pkill llama-server && echo "stopped" || echo "not running" ;;
+        echo; python "$NYX/lib/nyx_events.py" emit llm error "not ready after 60s" >/dev/null 2>&1; die "not READY after 60s — see: nyx llm log" ;;
+      stop)   if pkill llama-server; then echo "stopped"; python "$NYX/lib/nyx_events.py" emit llm stop "model down" by=hand >/dev/null 2>&1; else echo "not running"; fi ;;
       status) $PY --status ;;
       log)    tail -n "${3:-40}" "$NYX/logs/server.log" ;;
       *)      s=$(python "$NYX/lib/nyx_suggest.py" "$NYX/bin/nyx" llm "$2" 2>/dev/null)
