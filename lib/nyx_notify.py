@@ -3,7 +3,10 @@
   nyx notify          post the Nyx notification with a Reply box
   nyx notify off      remove it
   (internal)  reply   handle a Direct Reply; text arrives on stdin
-  (internal)  reset   forget the conversation
+  nyx notify history [n]   print the last n exchanges in full (default 10)
+  nyx notify history clear delete the full record (all months)
+  full record: logs/notify_chat_YYYY-MM.jsonl, finished months gzipped
+  (internal)  reset   forget the conversation (the full record is kept)
 
 Safety: Termux:API pastes the typed reply into the button's command as raw
 text (tested 2026-11-30: a reply with quotes broke the command). So the reply
@@ -12,9 +15,11 @@ every post. The shell never interprets what was typed; it only reaches this
 script as data on stdin. Nothing typed here is ever run as a command.
 """
 import fcntl
+import gzip
 import json
 import os
 import secrets
+import shutil
 import subprocess
 import sys
 import time
@@ -32,6 +37,8 @@ NID = "nyx"
 HIST = os.path.join(NYX, "logs", "notify_history.json")
 LOG = os.path.join(NYX, "logs", "notify.log")
 LOCK = os.path.join(NYX, "logs", "notify.lock")
+LOGS = os.path.join(NYX, "logs")
+OLD_CHAT = os.path.join(LOGS, "notify_chat.jsonl")   # single-file record from before monthly files
 SYSTEM = ("You are Nyx, a concise assistant running locally on the user's phone. "
           "Your answers appear in a phone notification, so keep them under 80 words. "
           "You have no internet access. If you are not sure, say so.")
@@ -75,6 +82,69 @@ def save_history(h: list) -> None:
     os.replace(tmp, HIST)
 
 
+def chat_file(month: str) -> str:
+    """Full record, one file per month; phone only, git-ignored."""
+    return os.path.join(LOGS, f"notify_chat_{month}.jsonl")
+
+
+def tidy() -> None:
+    """Move the old single file into monthly files; gzip every finished month once."""
+    os.makedirs(LOGS, exist_ok=True)
+    if os.path.exists(OLD_CHAT):
+        with open(OLD_CHAT) as f:
+            for line in f:
+                if line.strip():
+                    with open(chat_file(json.loads(line)["t"][:7]), "a") as out:
+                        out.write(line if line.endswith("\n") else line + "\n")
+        os.remove(OLD_CHAT)
+    now = time.strftime("%Y-%m")
+    for name in sorted(os.listdir(LOGS)):
+        if name.startswith("notify_chat_") and name.endswith(".jsonl") and name[12:19] != now:
+            p = os.path.join(LOGS, name)
+            with open(p, "rb") as f, gzip.open(p + ".gz", "ab") as z:   # append keeps any earlier part
+                shutil.copyfileobj(f, z)
+            os.remove(p)
+
+
+def record(you: str, nyx: str) -> None:
+    """Append one exchange to this month's file. Nothing is ever dropped."""
+    tidy()
+    line = json.dumps({"t": time.strftime("%Y-%m-%d %H:%M"), "you": you, "nyx": nyx})
+    with open(chat_file(time.strftime("%Y-%m")), "a") as f:
+        f.write(line + "\n")
+
+
+def chat_files() -> list:
+    names = [n for n in os.listdir(LOGS) if n.startswith("notify_chat_")
+             and (n.endswith(".jsonl") or n.endswith(".jsonl.gz"))]
+    return [os.path.join(LOGS, n) for n in sorted(names, key=lambda n: (n[12:19], n.endswith(".jsonl")))]
+
+
+def history(args: list) -> int:
+    tidy()
+    if args and args[0] == "clear":
+        for p in chat_files():
+            os.remove(p)
+        print("full record deleted (all months)")
+        return 0
+    try:
+        n = int(args[0]) if args else 10
+    except ValueError:
+        print("usage: nyx notify history [n | clear]", file=sys.stderr)
+        return 2
+    rows = []
+    for p in chat_files():
+        opener = gzip.open if p.endswith(".gz") else open
+        with opener(p, "rt") as f:
+            rows += [json.loads(x) for x in f if x.strip()]
+    if not rows:
+        print("no history yet - ask Nyx something from the notification")
+        return 0
+    for r in rows[-n:]:
+        print(f"--- {r['t']} ---\nyou: {r['you']}\nnyx: {r['nyx']}\n")
+    return 0
+
+
 def short(s: str, n: int = 60) -> str:
     s = " ".join(s.split())
     return s if len(s) <= n else s[: n - 1] + "…"
@@ -116,6 +186,7 @@ def reply() -> int:
         save_history(hist + [{"role": "user", "content": text},
                              {"role": "assistant", "content": answer}])
         post(head + answer)
+        record(text, answer)
         log(event="answer", in_chars=len(text), out_chars=len(answer),
             seconds=round(time.monotonic() - t0, 1))
         return 0
@@ -138,7 +209,9 @@ def main(argv: list) -> int:
             pass
         post("Conversation cleared. Tap Reply to start fresh.")
         return 0
-    print("usage: nyx notify [on|off]", file=sys.stderr)
+    if cmd == "history":
+        return history(argv[1:])
+    print("usage: nyx notify [on|off|history [n | clear]]", file=sys.stderr)
     return 2
 
 
