@@ -21,7 +21,8 @@ case "$1" in
       stop)   pkill llama-server && echo "stopped" || echo "not running" ;;
       status) $PY --status ;;
       log)    tail -n "${3:-40}" "$NYX/logs/server.log" ;;
-      *)      die "usage: nyx llm start|stop|status|log [lines]" ;;
+      *)      s=$(python "$NYX/lib/nyx_suggest.py" "$NYX/bin/nyx" llm "$2" 2>/dev/null)
+              [ -n "$s" ] && die "unknown: nyx llm $2 — did you mean: nyx $s" || die "usage: nyx llm start|stop|status|log [lines]" ;;
     esac ;;
   chat)   shift; python "$NYX/lib/nyx_chat.py" "$@" ;;
   notify) shift; python "$NYX/lib/nyx_notify.py" "$@" ;;
@@ -34,5 +35,6 @@ case "$1" in
   coop)   shift; "$NYX/bin/nyx-coop" "$@" ;;
   cd)     echo "$NYX" ;;
   help|-h|--help|"") man -M "$NYX/man" nyx 2>/dev/null || sed -n '2,3p' "$0" ;;
-  *)      die "unknown command '$1' — try: nyx help" ;;
+  *)      s=$(python "$NYX/lib/nyx_suggest.py" "$NYX/bin/nyx" "$@" 2>/dev/null)
+          [ -n "$s" ] && die "unknown command '$1' — did you mean: nyx $s" || die "unknown command '$1' — try: nyx help" ;;
 esac

@@ -45,6 +45,9 @@
 .Sh DESCRIPTION
 .Nm
 wraps every NyxOS command behind one name.
+A mistyped command gets a
+.Dq did you mean
+suggestion, read from the command list itself; the guess is never run.
 Each subcommand calls a tool in
 .Pa ~/nyx_gpu ;
 nothing here changes global settings.
@@ -196,6 +199,10 @@ Off by default.
 commands
 .It Pa lib/nyx_llm.py
 shared model client
+.It Pa lib/nyx_suggest.py
+the
+.Dq did you mean
+helper
 .It Pa lib/nyx_chat.py
 the chat loop behind
 .Cm nyx chat
