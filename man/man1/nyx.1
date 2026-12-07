@@ -39,6 +39,12 @@
 .Cm coop
 .Op Fl -dry
 .Nm
+.Cm guard
+.Cm on | off | status
+.Nm
+.Cm guard check
+.Ar command
+.Nm
 .Cm cd
 .Nm
 .Cm help
@@ -170,6 +176,33 @@ Editors, pagers and your own shell are never touched.
 A recording in progress is kept as audio but not transcribed.
 .Fl -dry
 only lists what would be stopped.
+.It Cm guard Cm on | off | status
+Check every line typed in Termux before it runs.
+Fixed rules flag recursive deletes,
+.Ic dd ,
+.Ic mkfs ,
+recursive
+.Ic chmod
+or
+.Ic chown ,
+internet code piped into a shell, force-push,
+.Ic git reset --hard ,
+.Ic git clean ,
+.Ic kill -9 -1
+or
+.Ic killall ,
+and
+.Ic >
+over a shell startup file.
+A flagged line shows what was received, the risk and a safer way, then waits
+for one key: y runs it; anything else, Enter too, cancels it and keeps it in
+history to edit.
+Text written into a file with a here-document is not checked.
+The rules decide; the model is never asked to approve a command.
+.Cm off
+takes effect in every session at once.
+.It Cm guard check Ar command
+Show what the guard would say, without running anything.
 .It Cm cd
 Print the project folder; use as
 .Ql cd $(nyx cd) .
@@ -203,6 +236,8 @@ shared model client
 the
 .Dq did you mean
 helper
+.It Pa lib/nyx_guard.sh
+the shell guard rules
 .It Pa lib/nyx_chat.py
 the chat loop behind
 .Cm nyx chat

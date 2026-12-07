@@ -33,6 +33,7 @@ case "$1" in
   probe)  cd "$NYX/tests/gpu_smoke" && "$NYX/bin/gpu" ./cl_probe "$PREFIX/opt/vendor/lib/libOpenCL.so" ;;
   wsp)    shift; "$NYX/bin/nyx-wsp" "$@" ;;
   coop)   shift; "$NYX/bin/nyx-coop" "$@" ;;
+  guard)  shift; "$NYX/bin/nyx-guard" "$@" ;;
   cd)     echo "$NYX" ;;
   help|-h|--help|"") man -M "$NYX/man" nyx 2>/dev/null || sed -n '2,3p' "$0" ;;
   *)      s=$(python "$NYX/lib/nyx_suggest.py" "$NYX/bin/nyx" "$@" 2>/dev/null)

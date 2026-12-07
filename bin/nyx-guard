@@ -1,0 +1,32 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# nyx-guard: turn the shell guard on or off, or check a line without running it.
+# Usage: nyx guard on|off|status | nyx guard check "command"     Docs: nyx help
+NYX="${NYX_HOME:-$HOME/nyx_gpu}"
+OFF="$NYX/logs/guard.off"
+LINE='[ -f "$HOME/nyx_gpu/lib/nyx_guard.sh" ] && . "$HOME/nyx_gpu/lib/nyx_guard.sh"   # nyx guard'
+rcfile() {   # the startup file that already sets up nyx, else ~/.bashrc
+  for f in "$HOME/.bashrc" "$HOME/.bash_profile" "$HOME/.profile"; do
+    [ -f "$f" ] && grep -q "nyx_gpu" "$f" && { echo "$f"; return; }
+  done
+  echo "$HOME/.bashrc"
+}
+case "$1" in
+  on)
+    f=$(rcfile); mkdir -p "$NYX/logs"; rm -f "$OFF"
+    grep -qF "# nyx guard" "$f" 2>/dev/null || echo "$LINE" >> "$f"
+    echo "guard ON (loaded from $f)"
+    echo "already-open sessions: run  source $f  or open a new session" ;;
+  off)
+    mkdir -p "$NYX/logs"; touch "$OFF"
+    echo "guard OFF in every session, right away (nyx guard on brings it back)" ;;
+  status)
+    f=$(rcfile)
+    [ -f "$OFF" ] && echo "OFF" || echo "ON"
+    grep -qF "# nyx guard" "$f" 2>/dev/null && echo "loaded from $f" || echo "not installed yet - run: nyx guard on" ;;
+  check)
+    shift; [ $# -gt 0 ] || { echo "usage: nyx guard check \"command\"" >&2; exit 2; }
+    . "$NYX/lib/nyx_guard.sh"; r=$(_nyx_guard_rules "$*")
+    if [ -n "$r" ]; then printf 'FLAG\n  risk:  %s\n  safer: %s\n' "${r%%|*}" "${r#*|}"; exit 1; fi
+    echo "ok - no rule matched" ;;
+  *) echo "usage: nyx guard on|off|status | nyx guard check \"command\"" >&2; exit 2 ;;
+esac
