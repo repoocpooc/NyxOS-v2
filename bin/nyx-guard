@@ -26,7 +26,8 @@ case "$1" in
   check)
     shift; [ $# -gt 0 ] || { echo "usage: nyx guard check \"command\"" >&2; exit 2; }
     . "$NYX/lib/nyx_guard.sh"; r=$(_nyx_guard_rules "$*")
-    if [ -n "$r" ]; then printf 'FLAG\n  risk:  %s\n  safer: %s\n' "${r%%|*}" "${r#*|}"; exit 1; fi
+    if [ -n "$r" ]; then printf 'FLAG\n  risk:  %s\n  safer: %s\n' "${r%%|*}" "${r#*|}"
+      python "$NYX/lib/nyx_guard_explain.py" "$*" "${r%%|*}" 2>/dev/null | sed 's/^/  /'; exit 1; fi
     echo "ok - no rule matched" ;;
   *) echo "usage: nyx guard on|off|status | nyx guard check \"command\"" >&2; exit 2 ;;
 esac

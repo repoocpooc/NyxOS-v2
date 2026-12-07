@@ -196,7 +196,11 @@ and
 over a shell startup file.
 A flagged line appears in an animated box, the full show the first time in a
 session and quicker after that, showing what was received, the risk and a
-safer way.
+safer way, then what it would really touch (paths, file counts, sizes, and
+whether git can restore them), an exact safer command built by rules, and,
+when the model is running, one plain sentence about what would be lost.
+The model never writes commands and never approves; an answer that names a
+command, repeats the risky line or sounds like permission is not shown.
 Any key skips the animation; keys pressed during it are thrown away, so they
 can never answer the prompt.
 It then waits
@@ -243,6 +247,12 @@ the
 helper
 .It Pa lib/nyx_guard.sh
 the shell guard rules
+.It Pa lib/nyx_guard_box.py
+the animated warning box
+.It Pa lib/nyx_guard_facts.py
+what a flagged command would touch, read from the filesystem and git
+.It Pa lib/nyx_guard_explain.py
+the model's one-sentence description of the loss, checked before it is shown
 .It Pa lib/nyx_chat.py
 the chat loop behind
 .Cm nyx chat

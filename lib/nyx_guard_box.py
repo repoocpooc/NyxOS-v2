@@ -1,8 +1,10 @@
-"""nyx_guard_box — draws the nyx guard warning in a box, one part at a time
-(received, then risk, then safer). Each part: a typewriter lays solid blocks, a ripple thins them through four
-layers (█ ▓ ▒ ░), each letter shuffles while it searches, then lands with a
-flash. The next part starts when the one before it has landed. The title
-pulses once at the end.
+"""nyx_guard_box — draws the nyx guard warning in a box, one part at a time:
+received, risk, hits (what the command would really touch, from the
+filesystem), safer (an exact command, built by rules) and nyx (the local
+model's one-line description of the loss; it never writes commands, and an
+answer that fails the check is left out). Each part: a typewriter lays solid blocks, a ripple thins them
+through four layers (█ ▓ ▒ ░), each letter shuffles while it searches, then
+lands with a flash. The title pulses once at the end.
 
   python nyx_guard_box.py [--fast] <received> <risk> <safer>
 
@@ -25,10 +27,18 @@ try:
 except ImportError:                      # not a terminal platform
     termios = tty = None
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try:
+    import nyx_guard_explain
+except Exception:                        # facts and advice are extras; the box works without them
+    nyx_guard_explain = None
+
 DP, PU, LP, GO, BG, CY, DC, R = ("\033[38;5;54m", "\033[38;5;135m", "\033[38;5;183m",
                                  "\033[38;5;178m", "\033[1;38;5;220m", "\033[38;5;80m",
                                  "\033[38;5;30m", "\033[0m")
-LABELS = {"received": (DC, BG), "risk": (DC, LP), "safer": (DC, CY)}
+LABELS = {"received": (DC, BG), "risk": (DC, LP), "safer": (DC, CY),
+          "hits": (DC, "\033[38;5;252m"), "nyx": (DC, "\033[38;5;177m")}
+ORDER = ("received", "risk", "hits", "safer", "nyx")
 LAYERS = [("█", "\033[38;5;54m"), ("▓", "\033[38;5;91m"),    # thick, dark
           ("▒", "\033[38;5;135m"), ("░", "\033[38;5;183m")]   # thinning, lighter
 SHUFFLE = 4            # frames each letter spends searching before it lands
@@ -40,24 +50,30 @@ RIPPLE_TIME = 0.85     # seconds for one part's ripple, shuffle and landing
 ROW_GAP = 0.15         # pause after a part lands
 PULSE = 0.12           # seconds per title-pulse frame
 FAST = 3.0             # --fast multiplier
+THINK = 10.0           # most seconds to wait for the model's advice
 
 
 class Skip(Exception):
     pass
 
 
-def rows_for(received: str, risk: str, safer: str, width: int) -> list:
-    lines = [l for l in received.splitlines() if l.strip()] or [received]
-    if len(lines) > 4:
-        lines = lines[:3] + [f"… {len(lines) - 3} more lines"]
+def rows_for(parts: list, width: int) -> list:
     rows = []
-    for label, chunks in (("received", lines), ("risk", [risk]), ("safer", [safer])):
+    for label, chunks in parts:
+        if label == "received":
+            lines = [l for l in chunks[0].splitlines() if l.strip()] or chunks
+            chunks = lines[:3] + [f"… {len(lines) - 3} more lines"] if len(lines) > 4 else lines
         first = True
         for chunk in chunks:
             for part in textwrap.wrap(chunk, width - 10) or [""]:
                 rows.append((label, f"{label:<9} " if first else " " * 10, part))
                 first = False
     return rows
+
+
+def finish(row) -> tuple:
+    n = len(row[1]) + len(row[2])
+    return n, n / SLOPE + len(LAYERS) + SHUFFLE + 2
 
 
 def render_row(label: str, lab: str, txt: str, tw: int, stamped: int, wave: float) -> str:
@@ -84,17 +100,18 @@ def render_row(label: str, lab: str, txt: str, tw: int, stamped: int, wave: floa
     return body + " " * (tw - len(full))
 
 
-def landed(rows: list) -> float:
-    return max(len(l) + len(t) for _, l, t in rows) / SLOPE + len(LAYERS) + SHUFFLE + 2
-
-
 def box(rows: list, inner: int, states: list, title_color: str) -> str:
-    """states[i] = (stamped, wave) for row i, or None for a row not started."""
+    """states[i] = (stamped, wave), "raw" for text drawn as is, or None."""
     tw = inner - 2
     title = " nyx guard "
     out = [f"{PU}╭─{R}{title_color}{title}{R}{PU}" + "─" * (inner - len(title) - 1) + f"╮{R}"]
     for (label, lab, txt), st in zip(rows, states):
-        body = " " * tw if st is None else render_row(label, lab, txt, tw, *st)
+        if st is None:
+            body = " " * tw
+        elif st == "raw":
+            body = f"{DC}{lab}{R}{DP}{txt}{R}" + " " * (tw - len(lab) - len(txt))
+        else:
+            body = render_row(label, lab, txt, tw, *st)
         out.append(f"{PU}│{R} {body} {PU}│{R}")
     out.append(f"{PU}╰" + "─" * inner + f"╯{R}")
     return "\r\n".join(out) + "\r\n"
@@ -103,29 +120,50 @@ def box(rows: list, inner: int, states: list, title_color: str) -> str:
 def draw(received: str, risk: str, safer: str, fast: bool = False, out=sys.stdout) -> None:
     cols = shutil.get_terminal_size((60, 20)).columns
     inner = max(30, min(cols - 4, 72))
-    rows = rows_for(received, risk, safer, inner - 2)
-    done = [(len(l) + len(t), (len(l) + len(t)) / SLOPE + len(LAYERS) + SHUFFLE + 2) for _, l, t in rows]
+    facts, specific, pending = [], "", None
+    if nyx_guard_explain:
+        try:
+            facts, specific, pending = nyx_guard_explain.start(received, risk, THINK)
+        except Exception:
+            facts, specific, pending = [], "", None
+    parts = [("received", [received]), ("risk", [risk])]
+    if facts:
+        parts.append(("hits", facts))
+    parts.append(("safer", [specific or safer]))   # the rules' exact command when there is one
+
+    def advice():
+        """the model's checked sentence, or None to leave the line out"""
+        if pending is None:
+            return None
+        return nyx_guard_explain.words(pending) or None
+
+    def build(nyx_text):
+        p = parts + ([("nyx", [nyx_text])] if nyx_text is not None else [])
+        return rows_for(p, inner - 2)
+
     speed = float(os.environ.get("NYX_GUARD_SPEED", "1") or 1) * (FAST if fast else 1)
-    h = len(rows) + 2
     out.write("\r\n")
     try:
         tin = open("/dev/tty", "rb", buffering=0)
     except OSError:
         tin = None
     if os.environ.get("NYX_GUARD_PLAIN") or not out.isatty() or tin is None:
-        out.write(box(rows, inner, done, BG))
+        while pending is not None and not nyx_guard_explain.wait(pending):
+            time.sleep(0.05)
+        rows = build(advice())
+        out.write(box(rows, inner, [finish(r) for r in rows], BG))
         out.flush()
         return
     fd = tin.fileno()
     saved = termios.tcgetattr(fd) if termios else None
-    first = [True]
+    shown_h = [0]
 
-    def show(states, color, pause):
-        if not first[0]:
-            out.write(f"\033[{h}A")
-        first[0] = False
-        out.write(box(rows, inner, states, color))
+    def show(rows, states, color, pause):
+        if shown_h[0]:
+            out.write(f"\033[{shown_h[0]}A")
+        out.write(box(rows, inner, states, color) + "\033[J")   # clear below, in case the box shrank
         out.flush()
+        shown_h[0] = len(rows) + 2
         end = time.monotonic() + pause
         while True:                                   # wait, but any key skips
             left = end - time.monotonic()
@@ -134,30 +172,50 @@ def draw(received: str, risk: str, safer: str, fast: bool = False, out=sys.stdou
             if select.select([fd], [], [], left)[0]:
                 raise Skip
 
+    def animate(rows, states, label):
+        idx = [i for i, r in enumerate(rows) if r[0] == label]
+        done = {i: finish(rows[i]) for i in idx}
+        n = max(done[i][0] for i in idx)
+        sf = max(4, min(14, n // 2))                  # 1. typewriter lays blocks
+        for f in range(1, sf + 1):
+            for i in idx:
+                states[i] = (round(done[i][0] * f / sf), 0)
+            show(rows, states, GO, STAMP_TIME / sf / speed)
+        rf = int(max(done[i][1] for i in idx)) + 1    # 2. ripple, shuffle, land
+        for w in range(rf):
+            for i in idx:
+                states[i] = (done[i][0], w)
+            show(rows, states, GO, RIPPLE_TIME / rf / speed)
+        for i in idx:
+            states[i] = done[i]
+        show(rows, states, GO, ROW_GAP / speed)
+
     try:
         if tty:
             tty.setcbreak(fd)                         # see keys at once, without echo
+        rows = build("thinking" if pending is not None else None)
         states = [None] * len(rows)
-        for label in ("received", "risk", "safer"):  # one part at a time; its wrapped lines move together
-            idx = [i for i, r in enumerate(rows) if r[0] == label]
-            n = max(done[i][0] for i in idx)
-            sf = max(4, min(14, n // 2))              # stamp frames for this part
-            for f in range(1, sf + 1):                # 1. typewriter lays blocks
-                for i in idx:
-                    states[i] = (round(done[i][0] * f / sf), 0)
-                show(states, GO, STAMP_TIME / sf / speed)
-            rf = int(max(done[i][1] for i in idx)) + 1   # 2. ripple, shuffle, land
-            for w in range(rf):
-                for i in idx:
-                    states[i] = (done[i][0], w)
-                show(states, GO, RIPPLE_TIME / rf / speed)
-            for i in idx:
-                states[i] = done[i]
-            show(states, GO, ROW_GAP / speed)
+        for label in ORDER:
+            if label == "nyx" and pending is not None:
+                i, dots = len(rows) - 1, 0            # the model is still thinking
+                while not nyx_guard_explain.wait(pending):
+                    rows[i] = ("nyx", "nyx       ", "thinking " + "░▒▓▒"[dots % 4] * 3)
+                    states[i] = "raw"
+                    show(rows, states, GO, 0.12)
+                    dots += 1
+                rows = build(advice())
+                states = states[:len(rows)] + [None] * (len(rows) - len(states))
+                for i, r in enumerate(rows):
+                    if r[0] == "nyx":
+                        states[i] = None
+                show(rows, states, GO, 0)
+            if any(r[0] == label for r in rows):
+                animate(rows, states, label)
         for color in (BG, DP, BG):                    # 3. title pulse
-            show(done, color, PULSE / speed)
+            show(rows, [finish(r) for r in rows], color, PULSE / speed)
     except Skip:
-        out.write(f"\033[{h}A" + box(rows, inner, done, BG))
+        rows = build(advice())
+        out.write((f"\033[{shown_h[0]}A" if shown_h[0] else "") + box(rows, inner, [finish(r) for r in rows], BG) + "\033[J")
         out.flush()
     finally:
         if termios:
