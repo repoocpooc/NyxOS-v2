@@ -45,6 +45,12 @@
 .Cm guard check
 .Ar command
 .Nm
+.Cm log
+.Op Ar n | Fl f | Cm verify
+.Nm
+.Cm log emit
+.Ar src kind message
+.Nm
 .Cm cd
 .Nm
 .Cm help
@@ -212,6 +218,17 @@ The rules decide; the model is never asked to approve a command.
 takes effect in every session at once.
 .It Cm guard check Ar command
 Show what the guard would say, without running anything.
+.It Cm log Op Ar n | Fl f | Cm verify
+The event ledger: every Nyx event, one line each, oldest first.
+With a number, show that many of the newest (default 20).
+.Fl f
+watches live.
+.Cm verify
+checks the whole chain: each event carries the sha256 of the one before it,
+so an edited, deleted or reordered event is reported with its file and line.
+Events record that something happened, never what you typed or said.
+.It Cm log emit Ar src kind message Op Ar key=value ...
+Write an event by hand, for testing.
 .It Cm cd
 Print the project folder; use as
 .Ql cd $(nyx cd) .
@@ -247,6 +264,10 @@ the
 helper
 .It Pa lib/nyx_guard.sh
 the shell guard rules
+.It Pa lib/nyx_events.py
+the event ledger
+.It Pa logs/events/
+the ledger itself, one file per month; stays on the phone
 .It Pa lib/nyx_guard_box.py
 the animated warning box
 .It Pa lib/nyx_guard_facts.py
