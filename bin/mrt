@@ -1,0 +1,10 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# mrt - Magenta RealTime 2 on the Adreno GPU (adreno-llms). Usage: mrt --prompt '...' --seconds 20 --out file.wav
+M="$HOME/nyx_gpu/engines/adreno-llms/src/models/magenta-realtime-2/build/fp16"
+CLB=$(cd "$(dirname "$(ls "$M"/_deps/*-build/libclblast.so | head -1)")" && pwd)
+args=(); prev=""
+for a in "$@"; do  # make a relative --out path relative to where you ran mrt
+  if [ "$prev" = "--out" ] && [ "${a:0:1}" != "/" ]; then a="$PWD/$a"; fi
+  args+=("$a"); prev="$a"
+done
+cd "$M" && LD_LIBRARY_PATH="$PREFIX/opt/vendor/lib:$CLB" exec ./magenta_realtime_2_inference_fp16 "${args[@]}"
