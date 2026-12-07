@@ -1,0 +1,76 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# nyx-wsp: record from the mic until stopped, then transcribe on the phone (whisper.cpp, CPU).
+# Usage: nyx wsp | nyx wsp stop [--translate] [--sum] | nyx wsp status     Docs: nyx help
+NYX="${NYX_HOME:-$HOME/nyx_gpu}"
+WHISPER="${NYX_WHISPER:-$HOME/whisper.cpp/build/bin/whisper-cli}"
+MODEL="${NYX_WSP_MODEL:-$NYX/models/ggml-small-q5_1.bin}"
+OUT="$NYX/transcripts"
+STATE="$NYX/logs/wsp.current"
+die() { echo "nyx wsp: $*" >&2; exit 1; }
+ID=nyxwsp
+note() { termux-notification --id "$ID" "$@" >/dev/null 2>&1; }   # best effort; never blocks the recording
+fail() { note -t "Nyx wsp: error" -c "$*"; die "$*"; }
+
+start() {
+  [ -f "$STATE" ] && die "already listening ($(cat "$STATE")) - stop with: nyx wsp stop"
+  mkdir -p "$OUT" "$NYX/logs"
+  f="$OUT/$(date +%Y%m%d-%H%M%S).m4a"
+  r=$(termux-microphone-record -f "$f" -l 0 2>&1)
+  case "$r" in *"Recording started"*) ;; *) die "mic did not start: $r" ;; esac
+  echo "$f" > "$STATE"
+  note --ongoing --priority high -t "Nyx wish" -c "Recording since $(date +%H:%M)" \
+    --button1 "Stop" --button1-action "$NYX/bin/nyx-wsp stop" \
+    --button2 "Stop + translate" --button2-action "$NYX/bin/nyx-wsp stop --translate" \
+    --button3 "Stop + summary" --button3-action "$NYX/bin/nyx-wsp stop --sum"
+  echo "listening... stop with: nyx wsp stop [--translate] [--sum]"
+}
+
+stop() {
+  tr=""; sum=""
+  for a in "$@"; do
+    case "$a" in --translate|-t) tr="-tr" ;; --sum|-s) sum=1 ;; *) die "unknown option '$a'" ;; esac
+  done
+  [ -f "$STATE" ] || die "not listening - start with: nyx wsp"
+  f=$(cat "$STATE")
+  termux-microphone-record -q >/dev/null 2>&1
+  rm -f "$STATE"
+  note -t "Nyx stopped" -c "Transcribing... ${tr:+(translating to English)}"
+  sleep 1                                   # let the recorder finish the file
+  [ -s "$f" ] || fail "no audio was saved ($f)"
+  w="${f%.m4a}.wav"; t="${f%.m4a}.txt"
+  ffmpeg -y -loglevel error -i "$f" -ar 16000 -ac 1 "$w" || fail "could not convert audio"
+  echo "transcribing..." >&2
+  "$WHISPER" -m "$MODEL" -f "$w" -l auto $tr -t 6 -nt -np -mc 0 2>"$NYX/logs/wsp.log" > "$t.raw"
+  rc=$?
+  rm -f "$w"
+  [ $rc -eq 0 ] || { rm -f "$t.raw"; fail "whisper failed (exit $rc) - see $NYX/logs/wsp.log"; }
+  sed 's/^[[:space:]]*//' "$t.raw" | grep -v -e '^$' -e '^\[BLANK_AUDIO\]$' > "$t"; rm -f "$t.raw"
+  if [ -s "$t" ]; then cat "$t"; note -t "Nyx transcript ready" -c "$(head -c 400 "$t")"
+  else echo "(no speech heard)"; note -t "Nyx transcript ready" -c "(no speech heard)"; fi
+  echo "saved: $t" >&2
+  [ -n "$sum" ] && [ -s "$t" ] && summarize "$t"
+}
+
+summarize() {                               # transcript -> local Qwen -> summary (nothing leaves the phone)
+  t="$1"; s="${t%.txt}.sum.txt"; llm="python $NYX/lib/nyx_llm.py"
+  if ! $llm --status >/dev/null 2>&1; then
+    note -t "Nyx stopped" -c "Starting the local model to summarize..."
+    "$NYX/bin/nyx" llm start >/dev/null 2>&1 || fail "model did not start - transcript is saved: $t"
+  fi
+  note -t "Nyx transcript ready" -c "Summarizing..."
+  echo; echo "--- summary ---"
+  $llm "Summarize this voice transcript in English. Give 3 to 5 short bullet points, then a list of action items if there are any. The transcript comes from speech recognition, so ignore repeated filler words and obvious mistakes. Do not add anything that is not in it.
+
+Transcript:
+$(head -c 20000 "$t")" | tee "$s"
+  [ -s "$s" ] || fail "summary failed - transcript is saved: $t"
+  note -t "Nyx summary ready" -c "$(head -c 400 "$s")"
+  echo "saved: $s" >&2
+}
+
+case "$1" in
+  ""|start) start ;;
+  stop)     shift; stop "$@" ;;
+  status)   [ -f "$STATE" ] && echo "LISTENING $(cat "$STATE")" || echo "IDLE" ;;
+  *)        die "usage: nyx wsp [stop [--translate] [--sum] | status]" ;;
+esac

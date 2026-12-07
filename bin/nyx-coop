@@ -1,0 +1,53 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# nyx-coop: master stop. Ends every Nyx process, recording and notification.
+# Usage: nyx coop [--dry]      Docs: nyx help
+# Only touches Nyx: model server, whisper, ffmpeg, and python/shell scripts
+# whose command line points into ~/nyx_gpu or ~/whisper.cpp. Editors, pagers
+# and your own shell are left alone, so unsaved work is never killed.
+NYX="${NYX_HOME:-$HOME/nyx_gpu}"
+DRY=""; [ "$1" = "--dry" ] && DRY=1
+[ -n "$1" ] && [ -z "$DRY" ] && { echo "usage: nyx coop [--dry]" >&2; exit 2; }
+
+targets() {
+  for p in $(pgrep -f "nyx_gpu|whisper\.cpp|llama-server" 2>/dev/null); do
+    [ "$p" = "$$" ] || [ "$p" = "$PPID" ] || [ "$p" = "$BASHPID" ] && continue
+    c=$(cat /proc/$p/comm 2>/dev/null) || continue
+    case "$c" in
+      llama-server|whisper-*|ffmpeg|python*|bash|sh|dash) echo "$p:$c" ;;
+    esac
+  done
+}
+
+list=$(targets)
+if [ -n "$DRY" ]; then
+  echo "would stop:"; [ -n "$list" ] && for t in $list; do p=${t%%:*}; echo "  $p ${t#*:}  $(tr '\0' ' ' < /proc/$p/cmdline 2>/dev/null | cut -c1-70)"; done || echo "  (no Nyx processes)"
+  [ -f "$NYX/logs/wsp.current" ] && echo "would stop recording: $(cat "$NYX/logs/wsp.current")"
+  exit 0
+fi
+
+# 1. microphone first, so nothing more is recorded
+termux-microphone-record -q >/dev/null 2>&1
+rec=""
+if [ -f "$NYX/logs/wsp.current" ]; then rec=$(cat "$NYX/logs/wsp.current"); rm -f "$NYX/logs/wsp.current"; fi
+
+# 2. ask politely (TERM), wait up to 3 s, then force (KILL)
+n=0
+for t in $list; do kill -TERM "${t%%:*}" 2>/dev/null && n=$((n+1)); done
+for _ in 1 2 3 4 5 6; do
+  left=""; for t in $list; do kill -0 "${t%%:*}" 2>/dev/null && left="$left ${t%%:*}"; done
+  [ -z "$left" ] && break; sleep 0.5
+done
+forced=0
+for p in $left; do kill -KILL "$p" 2>/dev/null && forced=$((forced+1)); done
+
+# 3. clear Nyx notifications and the wake lock
+for id in nyx nyxwsp; do termux-notification-remove "$id" >/dev/null 2>&1; done
+termux-wake-unlock >/dev/null 2>&1
+
+# 4. report
+echo "nyx coop: master stop"
+[ "$forced" -gt 0 ] && echo "  processes stopped: $n ($forced forced with SIGKILL)" || echo "  processes stopped: $n"
+[ -n "$rec" ] && echo "  recording stopped; audio kept, not transcribed: $rec"
+echo "  notifications cleared, wake lock released"
+termux-toast "Nyx: master stop ($n stopped)" >/dev/null 2>&1 &
+exit 0

@@ -30,6 +30,12 @@
 .Nm
 .Cm probe
 .Nm
+.Cm wsp
+.Op Cm stop Op Fl -translate Op Fl -sum | Cm status
+.Nm
+.Cm coop
+.Op Fl -dry
+.Nm
 .Cm cd
 .Nm
 .Cm help
@@ -118,6 +124,31 @@ Run
 with the Qualcomm GPU drivers visible, for that command only.
 .It Cm probe
 Check that OpenCL can reach the Adreno GPU.
+.It Cm wsp
+Start listening on the microphone, with no time limit.
+.It Cm wsp stop Op Fl -translate Op Fl -sum
+Stop listening and transcribe on the phone with whisper.cpp; nothing leaves the device.
+The language is detected automatically.
+.Fl -translate
+gives English text from any language.
+The text prints and is saved, with the audio, in
+.Pa transcripts/ .
+.Fl -sum
+also sends the transcript to the local model, starting it if needed,
+and prints a short summary with action items, saved next to the transcript as
+.Pa .sum.txt .
+.It Cm wsp status
+Print LISTENING or IDLE.
+.It Cm coop Op Fl -dry
+Master stop.
+Stops the microphone, ends every Nyx process (model server, whisper, ffmpeg,
+and Nyx python or shell scripts), clears the Nyx notifications and releases
+the wake lock.
+Each process is asked to exit, then forced with SIGKILL after 3 seconds.
+Editors, pagers and your own shell are never touched.
+A recording in progress is kept as audio but not transcribed.
+.Fl -dry
+only lists what would be stopped.
 .It Cm cd
 Print the project folder; use as
 .Ql cd $(nyx cd) .
@@ -164,6 +195,8 @@ one line per answer: sizes and time, not the text
 where each model came from, with its SHA256
 .It Pa logs/server.log
 model server output
+.It Pa transcripts/
+nyx wsp audio and text, one pair per recording
 .It Pa man/man1/nyx.1
 this page
 .El

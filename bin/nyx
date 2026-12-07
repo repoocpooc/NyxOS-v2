@@ -30,6 +30,8 @@ case "$1" in
   test)   shift; python "$NYX/lib/test_nyx_llm.py" "$@" ;;
   gpu)    shift; "$NYX/bin/gpu" "$@" ;;
   probe)  cd "$NYX/tests/gpu_smoke" && "$NYX/bin/gpu" ./cl_probe "$PREFIX/opt/vendor/lib/libOpenCL.so" ;;
+  wsp)    shift; "$NYX/bin/nyx-wsp" "$@" ;;
+  coop)   shift; "$NYX/bin/nyx-coop" "$@" ;;
   cd)     echo "$NYX" ;;
   help|-h|--help|"") man -M "$NYX/man" nyx 2>/dev/null || sed -n '2,3p' "$0" ;;
   *)      die "unknown command '$1' — try: nyx help" ;;
