@@ -194,7 +194,12 @@ or
 and
 .Ic >
 over a shell startup file.
-A flagged line shows what was received, the risk and a safer way, then waits
+A flagged line appears in an animated box, the full show the first time in a
+session and quicker after that, showing what was received, the risk and a
+safer way.
+Any key skips the animation; keys pressed during it are thrown away, so they
+can never answer the prompt.
+It then waits
 for one key: y runs it; anything else, Enter too, cancels it and keeps it in
 history to edit.
 Text written into a file with a here-document is not checked.

@@ -40,8 +40,13 @@ _nyx_guard() {
     [ -n "$here" ] && { _nyx_hd="$here"; here=""; }
   done <<< "$line"
   [ -z "$out" ] && return
-  local nl=$'\n'
-  printf '\r\n\033[1;33mnyx guard\033[0m\n  received: %s\n  risk:     %s\n  safer:    %s\n' "${line//$nl/$nl            }" "${out%%|*}" "${out#*|}"
+  # the animated box (full the first time in a session, quick after that);
+  # plain text if it cannot be drawn
+  if ! python "$HOME/nyx_gpu/lib/nyx_guard_box.py" ${_nyx_guard_seen:+--fast} "$line" "${out%%|*}" "${out#*|}" 2>/dev/null; then
+    local nl=$'\n'
+    printf '\r\n\033[1;33mnyx guard\033[0m\n  received: %s\n  risk:     %s\n  safer:    %s\n' "${line//$nl/$nl            }" "${out%%|*}" "${out#*|}"
+  fi
+  _nyx_guard_seen=1
   local ans; printf '  run anyway? [y/N] '
   read -r -s -n 1 ans </dev/tty            # one key: y runs, anything else (Enter too) cancels
   case "$ans" in
