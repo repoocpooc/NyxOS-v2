@@ -9,15 +9,17 @@ STATE="$NYX/logs/wsp.current"
 die() { echo "nyx wsp: $*" >&2; exit 1; }
 ID=nyxwsp
 note() { termux-notification --id "$ID" "$@" >/dev/null 2>&1; }   # best effort; never blocks the recording
-fail() { note -t "Nyx wsp: error" -c "$*"; die "$*"; }
+fail() { ev error "$*"; note -t "Nyx wsp: error" -c "$*"; die "$*"; }
+ev() { python "$NYX/lib/nyx_events.py" emit wsp "$@" >/dev/null 2>&1; }   # ledger: what happened, never the words
 
 start() {
   [ -f "$STATE" ] && die "already listening ($(cat "$STATE")) - stop with: nyx wsp stop"
   mkdir -p "$OUT" "$NYX/logs"
   f="$OUT/$(date +%Y%m%d-%H%M%S).m4a"
   r=$(termux-microphone-record -f "$f" -l 0 2>&1)
-  case "$r" in *"Recording started"*) ;; *) die "mic did not start: $r" ;; esac
+  case "$r" in *"Recording started"*) ;; *) ev error "mic did not start"; die "mic did not start: $r" ;; esac
   echo "$f" > "$STATE"
+  ev start "listening" file="$(basename "$f")"
   note --ongoing --priority high -t "Nyx wish" -c "Recording since $(date +%H:%M)" \
     --button1 "Stop" --button1-action "$NYX/bin/nyx-wsp stop" \
     --button2 "Stop + translate" --button2-action "$NYX/bin/nyx-wsp stop --translate" \
@@ -32,14 +34,18 @@ stop() {
   done
   [ -f "$STATE" ] || die "not listening - start with: nyx wsp"
   f=$(cat "$STATE")
+  len=$(( $(date +%s) - $(stat -c %Y "$STATE" 2>/dev/null || date +%s) ))
   termux-microphone-record -q >/dev/null 2>&1
   rm -f "$STATE"
+  [ -t 0 ] && by=terminal || by=button
+  ev stop "stopped" secs=$len by=$by mode=$([ -n "$tr" ] && echo translate || echo transcribe) sum=$([ -n "$sum" ] && echo yes || echo no)
   note -t "Nyx stopped" -c "Transcribing... ${tr:+(translating to English)}"
   sleep 1                                   # let the recorder finish the file
   [ -s "$f" ] || fail "no audio was saved ($f)"
   w="${f%.m4a}.wav"; t="${f%.m4a}.txt"
   ffmpeg -y -loglevel error -i "$f" -ar 16000 -ac 1 "$w" || fail "could not convert audio"
   echo "transcribing..." >&2
+  t0=$SECONDS
   "$WHISPER" -m "$MODEL" -f "$w" -l auto $tr -t 6 -nt -np -mc 0 2>"$NYX/logs/wsp.log" > "$t.raw"
   rc=$?
   rm -f "$w"
@@ -47,6 +53,7 @@ stop() {
   sed 's/^[[:space:]]*//' "$t.raw" | grep -v -e '^$' -e '^\[BLANK_AUDIO\]$' > "$t"; rm -f "$t.raw"
   if [ -s "$t" ]; then cat "$t"; note -t "Nyx transcript ready" -c "$(head -c 400 "$t")"
   else echo "(no speech heard)"; note -t "Nyx transcript ready" -c "(no speech heard)"; fi
+  ev done "$([ -s "$t" ] && echo transcribed || echo "no speech heard")" lines=$(wc -l < "$t") words=$(wc -w < "$t") secs=$((SECONDS - t0))
   echo "saved: $t" >&2
   [ -n "$sum" ] && [ -s "$t" ] && summarize "$t"
 }
@@ -65,6 +72,7 @@ Transcript:
 $(head -c 20000 "$t")" | tee "$s"
   [ -s "$s" ] || fail "summary failed - transcript is saved: $t"
   note -t "Nyx summary ready" -c "$(head -c 400 "$s")"
+  ev summary "summarized" lines=$(wc -l < "$s")
   echo "saved: $s" >&2
 }
 
