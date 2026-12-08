@@ -5,6 +5,7 @@
 # whose command line points into ~/nyx_gpu or ~/whisper.cpp. Editors, pagers
 # and your own shell are left alone, so unsaved work is never killed.
 NYX="${NYX_HOME:-$HOME/nyx_gpu}"
+ev() { python "$NYX/lib/nyx_events.py" emit coop "$@" >/dev/null 2>&1; }   # ledger: what was stopped, never content
 DRY=""; [ "$1" = "--dry" ] && DRY=1
 [ -n "$1" ] && [ -z "$DRY" ] && { echo "usage: nyx coop [--dry]" >&2; exit 2; }
 
@@ -39,6 +40,8 @@ for _ in 1 2 3 4 5 6; do
 done
 forced=0
 for p in $left; do kill -KILL "$p" 2>/dev/null && forced=$((forced+1)); done
+stuck=0; [ -n "$left" ] && sleep 0.5
+for p in $left; do kill -0 "$p" 2>/dev/null && stuck=$((stuck+1)); done
 
 # 3. clear Nyx notifications and the wake lock
 for id in nyx nyxwsp; do termux-notification-remove "$id" >/dev/null 2>&1; done
@@ -49,5 +52,9 @@ echo "nyx coop: master stop"
 [ "$forced" -gt 0 ] && echo "  processes stopped: $n ($forced forced with SIGKILL)" || echo "  processes stopped: $n"
 [ -n "$rec" ] && echo "  recording stopped; audio kept, not transcribed: $rec"
 echo "  notifications cleared, wake lock released"
+[ "$stuck" -gt 0 ] && echo "  WARNING: $stuck would not stop - check: nyx coop --dry"
+kinds=$(for t in $list; do echo "${t#*:}"; done | sort -u | tr '\n' ',' | sed 's/,$//')
+ev stop "master stop" stopped=$n forced=$forced kinds=${kinds:-none} rec=$([ -n "$rec" ] && echo yes || echo no)
+[ "$stuck" -gt 0 ] && ev error "would not stop" left=$stuck
 termux-toast "Nyx: master stop ($n stopped)" >/dev/null 2>&1 &
 exit 0

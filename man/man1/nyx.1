@@ -236,6 +236,10 @@ and
 The prompt and the answer never are.
 .Cm wsp
 records start, stop, length, mode and the result; the words never.
+.Pp
+.Cm coop
+records each master stop: how many processes, which kinds, how many were forced
+and whether a recording was cut off. A process that would not die is logged as an error.
 .It Cm log emit Ar src kind message Op Ar key=value ...
 Write an event by hand, for testing.
 .It Cm cd
