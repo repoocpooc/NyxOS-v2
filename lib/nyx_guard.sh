@@ -36,6 +36,18 @@ _nyx_guard_ev() {   # ledger: your answer and the rule's risk text, never the co
 _nyx_guard() {
   local line="$READLINE_LINE" hit out="" here=""
   [ -f "$HOME/nyx_gpu/logs/guard.off" ] && return
+  local logas=""
+  if [ -z "$_nyx_hd" ]; then           # syntax check: bash parses the line without running it
+    local text="${_nyx_cont:+$_nyx_cont$'\n'}$line" err o=""
+    shopt -q extglob && o="-O extglob"   # parse with the same options as this shell
+    err=$(bash $o -n 2>&1 <<< "$text" | grep -m1 -e "syntax error" -e "unexpected EOF")
+    case "$err" in
+      "") _nyx_cont="" ;;
+      *"unexpected end of file"*|*"unexpected EOF"*) _nyx_cont="$text" ;;   # not finished: bash will ask for the rest
+      *) _nyx_cont=""; logas="syntax error"
+         out="bash cannot run this: ${err#bash: }|nothing has run; fix the typo (press Up after cancelling)" ;;
+    esac
+  fi
   # Check each line; skip here-document bodies (text being written into a file).
   while IFS= read -r l; do
     if [ -n "$_nyx_hd" ]; then [ "$l" = "$_nyx_hd" ] && _nyx_hd=""; continue; fi
@@ -54,13 +66,16 @@ _nyx_guard() {
   local ans; printf '  run anyway? [y/N] '
   read -r -s -n 1 ans </dev/tty            # one key: y runs, anything else (Enter too) cancels
   case "$ans" in
-    y|Y) echo "y"; echo "  running it"; _nyx_guard_ev allowed "$out" ;;
+    y|Y) echo "y"; echo "  running it"; _nyx_guard_ev allowed "${logas:-$out}" ;;
     *) history -s "$line"; READLINE_LINE=""; READLINE_POINT=0; _nyx_hd=""
-       echo "n"; echo "  cancelled - press Up to edit it"; _nyx_guard_ev blocked "$out" ;;
+       echo "n"; echo "  cancelled - press Up to edit it"; _nyx_guard_ev blocked "${logas:-$out}" ;;
   esac
 }
 
+_nyx_guard_reset() { _nyx_cont=""; _nyx_hd=""; }   # each new prompt starts clean (also after Ctrl-C)
+
 if [[ $- == *i* ]]; then
+  [[ $PROMPT_COMMAND == *_nyx_guard_reset* ]] || PROMPT_COMMAND="_nyx_guard_reset${PROMPT_COMMAND:+; $PROMPT_COMMAND}"
   bind -x '"\C-x\C-g": _nyx_guard'
   bind '"\C-m": "\C-x\C-g\C-j"'
 fi

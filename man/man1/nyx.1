@@ -244,6 +244,12 @@ and whether a recording was cut off. A process that would not die is logged as a
 .Cm guard
 records each warning you answer: allowed or blocked, and the rule's risk text.
 The command you typed is never recorded.
+.Pp
+Before its risk rules, the guard has bash parse the line without running it
+(bash -n). A line bash would reject is shown in the box and waits for your y;
+a line that is not finished yet, such as an open quote or an if without fi,
+is let through so bash can ask for the rest. The ledger logs it only as
+syntax error, never the line.
 .It Cm log emit Ar src kind message Op Ar key=value ...
 Write an event by hand, for testing.
 .It Cm cd
