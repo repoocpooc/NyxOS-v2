@@ -29,6 +29,10 @@ _nyx_guard_rules() {   # prints "risk|safer" for the first rule the line matches
   fi
 }
 
+_nyx_guard_ev() {   # ledger: your answer and the rule's risk text, never the command
+  ( python "$HOME/nyx_gpu/lib/nyx_events.py" emit guard "$1" "${2%%|*}" >/dev/null 2>&1 & )
+}
+
 _nyx_guard() {
   local line="$READLINE_LINE" hit out="" here=""
   [ -f "$HOME/nyx_gpu/logs/guard.off" ] && return
@@ -50,9 +54,9 @@ _nyx_guard() {
   local ans; printf '  run anyway? [y/N] '
   read -r -s -n 1 ans </dev/tty            # one key: y runs, anything else (Enter too) cancels
   case "$ans" in
-    y|Y) echo "y"; echo "  running it" ;;
+    y|Y) echo "y"; echo "  running it"; _nyx_guard_ev allowed "$out" ;;
     *) history -s "$line"; READLINE_LINE=""; READLINE_POINT=0; _nyx_hd=""
-       echo "n"; echo "  cancelled - press Up to edit it" ;;
+       echo "n"; echo "  cancelled - press Up to edit it"; _nyx_guard_ev blocked "$out" ;;
   esac
 }
 
