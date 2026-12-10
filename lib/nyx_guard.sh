@@ -29,9 +29,10 @@ _nyx_guard_rules() {   # prints "risk|safer" for the first rule the line matches
   fi
 }
 
-_nyx_guard_ev() {   # ledger: your answer and the rule's risk text, never the command
-  ( python "$HOME/nyx_gpu/lib/nyx_events.py" emit guard "$1" "${2%%|*}" >/dev/null 2>&1 & )
+_nyx_guard_ap() {   # the approval queue decides: yes (fingerprint) | hold | no; never logs the command
+  printf '%s' "$3" | python "$HOME/nyx_gpu/lib/nyx_approve.py" guard "$1" --what "${2%%|*}"
 }
+_nyx_guard_drop() { [ -n "$1" ] && history -s "$1"; READLINE_LINE=""; READLINE_POINT=0; _nyx_hd=""; }
 
 _nyx_guard() {
   local line="$READLINE_LINE" hit out="" here=""
@@ -63,12 +64,17 @@ _nyx_guard() {
     printf '\r\n\033[1;33mnyx guard\033[0m\n  received: %s\n  risk:     %s\n  safer:    %s\n' "${line//$nl/$nl            }" "${out%%|*}" "${out#*|}"
   fi
   _nyx_guard_seen=1
-  local ans; printf '  run anyway? [y/N] '
-  read -r -s -n 1 ans </dev/tty            # one key: y runs, anything else (Enter too) cancels
+  local ans; printf '  [y]es (fingerprint) / [h]old / [N]o: '
+  read -r -s -n 1 ans </dev/tty            # one key: y asks for your fingerprint, h holds it, anything else refuses
   case "$ans" in
-    y|Y) echo "y"; echo "  running it"; _nyx_guard_ev allowed "${logas:-$out}" ;;
-    *) history -s "$line"; READLINE_LINE=""; READLINE_POINT=0; _nyx_hd=""
-       echo "n"; echo "  cancelled - press Up to edit it"; _nyx_guard_ev blocked "${logas:-$out}" ;;
+    y|Y) echo "y"
+         if _nyx_guard_ap yes "${logas:-$out}" "$line"; then echo "  approved - running it"
+         else _nyx_guard_drop "$line"; echo "  not approved - press Up to edit it"; fi ;;
+    h|H) echo "h"
+         if _nyx_guard_ap hold "${logas:-$out}" "$line"; then _nyx_guard_drop ""; echo "  on hold, encrypted - see: nyx approvals"
+         else _nyx_guard_drop "$line"; echo "  not held - press Up to edit it"; fi ;;
+    *) _nyx_guard_drop "$line"; echo "n"; echo "  not approved - press Up to edit it"
+       ( _nyx_guard_ap no "${logas:-$out}" "$line" >/dev/null 2>&1 & ) ;;
   esac
 }
 

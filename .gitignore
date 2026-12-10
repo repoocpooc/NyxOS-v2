@@ -8,3 +8,4 @@ transcripts/
 *.m4a
 *.wav
 engines/
+logs/approvals/

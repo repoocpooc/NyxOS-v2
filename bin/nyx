@@ -36,6 +36,7 @@ case "$1" in
   coop)   shift; "$NYX/bin/nyx-coop" "$@" ;;
   guard)  shift; "$NYX/bin/nyx-guard" "$@" ;;
   log)    shift; python "$NYX/lib/nyx_events.py" "$@" ;;
+  approvals|approve|deny) python "$NYX/lib/nyx_approve.py" "$@" ;;
   cd)     echo "$NYX" ;;
   help|-h|--help|"") man -M "$NYX/man" nyx 2>/dev/null || sed -n '2,3p' "$0" ;;
   *)      s=$(python "$NYX/lib/nyx_suggest.py" "$NYX/bin/nyx" "$@" 2>/dev/null)

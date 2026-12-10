@@ -242,14 +242,35 @@ records each master stop: how many processes, which kinds, how many were forced
 and whether a recording was cut off. A process that would not die is logged as an error.
 .Pp
 .Cm guard
-records each warning you answer: allowed or blocked, and the rule's risk text.
-The command you typed is never recorded.
+sends each warning you answer to the approval queue (below). The command you
+typed is never recorded, only a keyed fingerprint of it.
 .Pp
 Before its risk rules, the guard has bash parse the line without running it
 (bash -n). A line bash would reject is shown in the box and waits for your y;
 a line that is not finished yet, such as an open quote or an if without fi,
 is let through so bash can ask for the rest. The ledger logs it only as
 syntax error, never the line.
+.Pp
+.Cm approvals
+lists requests that are pending or on hold;
+.Cm approvals audit
+re-checks every approval signature with the security chip;
+.Cm approvals setup
+creates the keys once.
+.Cm approve Ar id
+shows a held command, asks before running it, and runs it in the folder it
+was typed in;
+.Cm deny Ar id
+refuses it and destroys the held copy.
+Every request is logged as pending, then approved, hold or not_approved, then
+ran. Approving needs your fingerprint: a key inside the phone's security chip,
+usable only 5 seconds after a fingerprint or unlock, signs the request and the
+command's keyed fingerprint. Before a command runs, the signature and the
+fingerprint are checked again, and each approval works once. A held command is
+stored encrypted with a key the chip re-creates from your fingerprint; the key
+is never saved. Commands that contain what looks like a key or password cannot
+be held. In guard, y asks for your fingerprint, h holds the line, and any other
+key refuses it.
 .It Cm log emit Ar src kind message Op Ar key=value ...
 Write an event by hand, for testing.
 .It Cm cd
