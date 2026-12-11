@@ -37,6 +37,8 @@ case "$1" in
   guard)  shift; "$NYX/bin/nyx-guard" "$@" ;;
   log)    shift; python "$NYX/lib/nyx_events.py" "$@" ;;
   approvals|approve|deny) python "$NYX/lib/nyx_approve.py" "$@" ;;
+  radar)  shift; python "$NYX/lib/nyx_radar.py" "$@" ;;
+  memory) shift; python "$NYX/lib/nyx_memory.py" "$@" ;;
   cd)     echo "$NYX" ;;
   help|-h|--help|"") man -M "$NYX/man" nyx 2>/dev/null || sed -n '2,3p' "$0" ;;
   *)      s=$(python "$NYX/lib/nyx_suggest.py" "$NYX/bin/nyx" "$@" 2>/dev/null)

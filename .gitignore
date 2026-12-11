@@ -9,3 +9,5 @@ transcripts/
 *.wav
 engines/
 logs/approvals/
+logs/radar/
+logs/memory/

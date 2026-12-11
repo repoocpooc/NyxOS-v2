@@ -271,6 +271,52 @@ stored encrypted with a key the chip re-creates from your fingerprint; the key
 is never saved. Commands that contain what looks like a key or password cannot
 be held. In guard, y asks for your fingerprint, h holds the line, and any other
 key refuses it.
+.Pp
+.Cm radar
+scans nearby Wi-Fi now and reports what is new here and what may be moving
+with you: a device seen at three or more of your places, at least 840 m apart,
+over at least 10 minutes, in the last 24 hours. Places you visit on three or
+more days are labelled usual.
+.Cm radar report Op Ar hours
+reports without scanning;
+.Cm radar watch Op Ar secs
+keeps scanning and notifies only when something may be moving with you;
+.Cm radar trust Ar id|name
+and
+.Cm radar untrust
+mark your own devices;
+.Cm radar ingest Op Ar file
+adds observations from another sensor in the v1 contract
+.Pq Pa docs/radar-contract.md ;
+.Cm radar setup
+creates the vault once.
+Everything Radar records is sealed in the vault: it can be added without you,
+but reading it needs your fingerprint, and
+.Cm radar watch
+asks once, keeping the key in memory only while it runs. The ledger records
+counts only, never network names or addresses.
+.Pp
+.Cm memory
+is one memory for every Nyx job: short facts, sealed in the vault, opened in
+memory only after your fingerprint.
+.Cm memory add Ar text Op Ar kind
+saves a fact from you, signed by the security chip;
+.Cm memory search Ar words Op Ar n
+and
+.Cm memory context Ar words
+find the facts that matter, ranked by keyword match, how recent, how important
+and how trusted;
+.Cm memory list ,
+.Cm memory forget Ar id
+and
+.Cm memory verify
+manage and check it. Trust comes from where a fact came from, never from how it
+reads: you 1.0 (only with a chip signature), sensors 0.8, imports 0.6, the
+model 0.4, and facts below 0.5 are kept out of the model's context. A writer
+can lower its trust but never raise it. Every change records a Merkle root of
+all facts in the ledger, so an edited, planted or rolled-back memory shows as a
+mismatch. Jobs add facts without a fingerprint; they are checked and filed at
+the next unlock. Each kind of fact must have a reader.
 .It Cm log emit Ar src kind message Op Ar key=value ...
 Write an event by hand, for testing.
 .It Cm cd
