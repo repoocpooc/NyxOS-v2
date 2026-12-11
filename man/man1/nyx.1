@@ -1,4 +1,4 @@
-.Dd November 30, 2026
+.Dd December 10, 2026
 .Dt NYX 1
 .Os
 .Sh NAME
@@ -34,7 +34,7 @@
 .Cm probe
 .Nm
 .Cm wsp
-.Op Cm stop Op Fl -translate Op Fl -sum | Cm status
+.Op Cm stop Oo Fl -translate Oc Oo Fl -sum Oc | Cm status
 .Nm
 .Cm coop
 .Op Fl -dry
@@ -44,6 +44,27 @@
 .Nm
 .Cm guard check
 .Ar command
+.Nm
+.Cm approvals
+.Op Cm list | audit | setup
+.Nm
+.Cm approve | deny
+.Ar id
+.Nm
+.Cm radar
+.Op Cm report Oo Ar hours Oc | Cm watch Oo Ar secs Oc | Cm setup | Cm contract
+.Nm
+.Cm radar trust | untrust
+.Ar id | name
+.Nm
+.Cm radar ingest
+.Op Ar file
+.Nm
+.Cm memory
+.Cm add Ar text Oo Ar kind Oc | Cm search Ar words Oo Ar n Oc | Cm context Ar words
+.Nm
+.Cm memory
+.Cm list Oo Ar n Oc | Cm forget Ar id | Cm verify
 .Nm
 .Cm log
 .Op Ar n | Fl f | Cm verify
@@ -63,7 +84,7 @@ suggestion, read from the command list itself; the guess is never run.
 Each subcommand calls a tool in
 .Pa ~/nyx_gpu ;
 nothing here changes global settings.
-.Bl -tag -width "llm status"
+.Bl -tag -width "approvals audit"
 .It Cm llm start
 Start the local model server
 .Pq llama-server on the GPU, 127.0.0.1:8080
@@ -209,9 +230,22 @@ The model never writes commands and never approves; an answer that names a
 command, repeats the risky line or sounds like permission is not shown.
 Any key skips the animation; keys pressed during it are thrown away, so they
 can never answer the prompt.
-It then waits
-for one key: y runs it; anything else, Enter too, cancels it and keeps it in
-history to edit.
+Before the risk rules, bash parses the line without running it
+.Pq Ic bash -n ;
+a line bash would reject is shown the same way, while a line that is not
+finished yet, such as an open quote or an
+.Ic if
+without
+.Ic fi ,
+is let through so bash can ask for the rest.
+It then waits for one key:
+.Sy y
+asks for your fingerprint and runs it once approved,
+.Sy h
+holds it, encrypted, for later
+.Pq see Cm approvals ,
+and anything else, Enter too, refuses it and keeps it in history to edit.
+Every answer goes through the approval queue.
 Text written into a file with a here-document is not checked.
 The rules decide; the model is never asked to approve a command.
 .Cm off
@@ -236,87 +270,105 @@ and
 The prompt and the answer never are.
 .Cm wsp
 records start, stop, length, mode and the result; the words never.
-.Pp
 .Cm coop
-records each master stop: how many processes, which kinds, how many were forced
-and whether a recording was cut off. A process that would not die is logged as an error.
-.Pp
+records each master stop: how many processes, which kinds, how many were
+forced and whether a recording was cut off; a process that would not die is
+logged as an error.
 .Cm guard
-sends each warning you answer to the approval queue (below). The command you
-typed is never recorded, only a keyed fingerprint of it.
-.Pp
-Before its risk rules, the guard has bash parse the line without running it
-(bash -n). A line bash would reject is shown in the box and waits for your y;
-a line that is not finished yet, such as an open quote or an if without fi,
-is let through so bash can ask for the rest. The ledger logs it only as
-syntax error, never the line.
-.Pp
-.Cm approvals
-lists requests that are pending or on hold;
-.Cm approvals audit
-re-checks every approval signature with the security chip;
-.Cm approvals setup
-creates the keys once.
-.Cm approve Ar id
-shows a held command, asks before running it, and runs it in the folder it
-was typed in;
-.Cm deny Ar id
-refuses it and destroys the held copy.
-Every request is logged as pending, then approved, hold or not_approved, then
-ran. Approving needs your fingerprint: a key inside the phone's security chip,
-usable only 5 seconds after a fingerprint or unlock, signs the request and the
-command's keyed fingerprint. Before a command runs, the signature and the
-fingerprint are checked again, and each approval works once. A held command is
-stored encrypted with a key the chip re-creates from your fingerprint; the key
-is never saved. Commands that contain what looks like a key or password cannot
-be held. In guard, y asks for your fingerprint, h holds the line, and any other
-key refuses it.
-.Pp
+answers are logged as approvals, with a keyed fingerprint of the command,
+never the command; a line bash rejects is logged only as
+.Dq syntax error .
 .Cm radar
-scans nearby Wi-Fi now and reports what is new here and what may be moving
-with you: a device seen at three or more of your places, at least 840 m apart,
-over at least 10 minutes, in the last 24 hours. Places you visit on three or
-more days are labelled usual.
-.Cm radar report Op Ar hours
-reports without scanning;
-.Cm radar watch Op Ar secs
-keeps scanning and notifies only when something may be moving with you;
-.Cm radar trust Ar id|name
-and
-.Cm radar untrust
-mark your own devices;
-.Cm radar ingest Op Ar file
-adds observations from another sensor in the v1 contract
-.Pq Pa docs/radar-contract.md ;
-.Cm radar setup
-creates the vault once.
-Everything Radar records is sealed in the vault: it can be added without you,
-but reading it needs your fingerprint, and
-.Cm radar watch
-asks once, keeping the key in memory only while it runs. The ledger records
-counts only, never network names or addresses.
-.Pp
+records counts only, never network names or addresses;
 .Cm memory
-is one memory for every Nyx job: short facts, sealed in the vault, opened in
-memory only after your fingerprint.
-.Cm memory add Ar text Op Ar kind
-saves a fact from you, signed by the security chip;
-.Cm memory search Ar words Op Ar n
+records each change with a Merkle root of all facts.
+.It Cm approvals Op Cm list | audit | setup
+The approval queue: one path for every
+.Dq may I? .
+Each request is logged as
+.Sy pending ,
+then
+.Sy approved , hold
+or
+.Sy not_approved ,
+then
+.Sy ran .
+.Cm list
+(the default) shows what is pending or on hold;
+.Cm audit
+re-checks every approval signature with the security chip;
+.Cm setup
+creates the keys once.
+Approving needs your fingerprint: a key inside the phone's security chip,
+usable only 5 seconds after a fingerprint or unlock, signs the request and the
+command's keyed fingerprint.
+Before a command runs, the signature and the fingerprint are checked again,
+and each approval works once.
+A held command is stored encrypted with a key the chip re-creates from your
+fingerprint; the key is never saved.
+Commands that contain what looks like a key or password cannot be held.
+The model can ask; only you can approve.
+.It Cm approve Ar id
+Show a held command and the folder it was typed in, ask before running it,
+then approve it with your fingerprint and run it there, once.
+.It Cm deny Ar id
+Refuse a pending or held request; a held copy is destroyed.
+.It Cm radar
+Scan nearby Wi-Fi now and report, in plain language, what is new here and what
+may be moving with you: a device seen at three or more of your places, at
+least 840 m apart, over at least 10 minutes, in the last 24 hours.
+Places you visit on three or more days are labelled usual.
+Everything Radar records is sealed in the vault: findings can be added without
+you, but reading them needs your fingerprint.
+.It Cm radar report Op Ar hours
+Report without scanning (default 24 hours).
+.It Cm radar watch Op Ar secs
+Keep scanning (default every 120 seconds, at least 30) and notify only when
+something may be moving with you.
+Asks for your fingerprint once; the key stays in memory only while it runs.
+.Cm coop
+stops it cleanly.
+.It Cm radar trust | untrust Ar id | name
+Mark your own devices so they are never flagged, or undo it.
+.It Cm radar ingest Op Ar file
+Add observations from another sensor, such as the Bluetooth bridge, in the v1
+input contract, from
+.Ar file
+or standard input; see
+.Cm radar contract
 and
-.Cm memory context Ar words
-find the facts that matter, ranked by keyword match, how recent, how important
-and how trusted;
-.Cm memory list ,
-.Cm memory forget Ar id
-and
-.Cm memory verify
-manage and check it. Trust comes from where a fact came from, never from how it
-reads: you 1.0 (only with a chip signature), sensors 0.8, imports 0.6, the
-model 0.4, and facts below 0.5 are kept out of the model's context. A writer
-can lower its trust but never raise it. Every change records a Merkle root of
-all facts in the ledger, so an edited, planted or rolled-back memory shows as a
-mismatch. Jobs add facts without a fingerprint; they are checked and filed at
-the next unlock. Each kind of fact must have a reader.
+.Pa docs/radar-contract.md .
+No fingerprint is needed to add.
+.It Cm radar contract | setup
+Print the v1 input contract, or create the vault once.
+.It Cm memory add Ar text Op Ar kind
+Save a fact from you, signed by the security chip after your fingerprint.
+Kinds:
+.Cm note
+(default),
+.Cm preference , fact , radar ;
+a kind with no reader cannot be written.
+.It Cm memory search Ar words Op Ar n
+The
+.Ar n
+best facts (default 5), ranked by keyword match, how recent, how important and
+how trusted.
+.It Cm memory context Ar words
+The block of facts a model would be shown, marked as data, not instructions.
+.It Cm memory list Oo Ar n Oc | Cm forget Ar id | Cm verify
+Show the newest facts, remove one (fingerprint), or check the Merkle root
+against the ledger.
+.Pp
+Memory is one store for every Nyx job: short facts, sealed in the vault and
+opened in memory only after your fingerprint.
+Trust comes from where a fact came from, never from how it reads:
+you 1.0 (only with a chip signature), sensors 0.8, imports 0.6, the model 0.4;
+facts below 0.5 are kept out of the model's context, and a writer can lower its
+trust but never raise it.
+Every change records a Merkle root of all facts in the ledger, so an edited,
+planted or rolled-back memory shows as a mismatch.
+Jobs add facts without a fingerprint; they are checked and filed at the next
+unlock.
 .It Cm log emit Ar src kind message Op Ar key=value ...
 Write an event by hand, for testing.
 .It Cm cd
@@ -343,7 +395,7 @@ Set to 1 to allow a non-local server.
 Off by default.
 .El
 .Sh FILES
-.Bl -tag -width "logs/server.log" -compact
+.Bl -tag -width "docs/radar-contract.md" -compact
 .It Pa bin/
 commands
 .It Pa lib/nyx_llm.py
@@ -383,6 +435,28 @@ where each model came from, with its SHA256
 model server output
 .It Pa transcripts/
 nyx wsp audio and text, one pair per recording
+.It Pa lib/nyx_approve.py
+the approval queue behind
+.Cm approvals , approve , deny
+and the guard
+.It Pa lib/nyx_vault.py
+sealed storage: anyone in Nyx can add, only your fingerprint can read
+.It Pa lib/nyx_radar.py
+Radar
+.It Pa lib/nyx_memory.py
+Nyx memory
+.It Pa logs/approvals/
+held commands, encrypted; git-ignored
+.It Pa logs/radar/
+Radar findings, sealed; git-ignored
+.It Pa logs/memory/
+the memory database and inbox, sealed; git-ignored
+.It Pa ~/.nyx/
+the keys that are files; the chip keys never leave the chip
+.It Pa docs/radar-contract.md
+the v1 input contract for other sensors
+.It Pa ISSUES.md
+every known issue, numbered, with its status
 .It Pa man/man1/nyx.1
 this page
 .El
@@ -399,7 +473,9 @@ nyx llm stop
 .Ed
 .Sh SEE ALSO
 .Pa bin/gpu ,
-.Pa lib/nyx_llm.py
+.Pa lib/nyx_llm.py ,
+.Pa ISSUES.md ,
+.Pa docs/radar-contract.md
 .Sh HISTORY
 Started November 30, 2026 for the NyxOS v2 rebuild.
 Every new command lands with its entry here, in the same commit.
